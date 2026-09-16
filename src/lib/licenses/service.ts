@@ -49,7 +49,8 @@ export async function getLicenseEntitlements(env: CloudflareEnv): Promise<Licens
 		return {
 			plan: status.plan,
 			canCustomizeBranding: status.active && (status.plan === "pro" || status.plan === "team"),
-			canManageAccounts: status.active && status.plan === "team",
+			// Account APIs still require an authenticated administrator.
+			canManageAccounts: true,
 			canForwardEmail: status.active && (status.plan === "pro" || status.plan === "team"),
 		};
 	} catch {
