@@ -66,7 +66,7 @@ export function AdminUpdateCard() {
 			<CardContent className="flex items-center gap-4 pt-5">
 				<Button type="button" onClick={handleUpdate} disabled={isChecking || isPending || !status?.available}>
 					<RefreshCw className={isPending ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
-					{isPending ? "Starting update..." : "Update Mailflare"}
+					{isPending ? "Starting update..." : "Update MailCloud"}
 				</Button>
 				{isChecking && <Skeleton className="h-4 w-44" />}
 				{!isChecking && status?.available && (
@@ -75,7 +75,7 @@ export function AdminUpdateCard() {
 					</p>
 				)}
 				{!isChecking && status && !status.available && (
-					<p className="text-sm text-green-700">Mailflare v{status.currentVersion} is up to date.</p>
+					<p className="text-sm text-green-700">MailCloud v{status.currentVersion} is up to date.</p>
 				)}
 				{result?.ok && (
 					<p className="text-sm text-green-700">
