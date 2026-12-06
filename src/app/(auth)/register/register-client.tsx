@@ -21,6 +21,7 @@ import type { DomainPreflight, DomainSetupResult, SetupRequirementCheck } from "
 export function RegisterClient() {
   const router = useRouter();
   const [hasAdminAccount, setHasAdminAccount] = useState<boolean | null>(null);
+  const [setupTokenRequired, setSetupTokenRequired] = useState(false);
   const [hasPrimaryDomain, setHasPrimaryDomain] = useState<boolean | null>(
     null,
   );
@@ -59,6 +60,7 @@ export function RegisterClient() {
 
       const data = await getSetupStatus();
       setHasAdminAccount(data.hasAdminAccount);
+      setSetupTokenRequired(!!data.setupTokenRequired);
       setHasPrimaryDomain(data.hasPrimaryDomain);
       setPrimaryDomain(data.primaryDomain?.hostname ?? null);
       setPrimaryDomainSendingRequested(data.primaryDomain?.sendingRequested ?? null);
@@ -341,6 +343,13 @@ export function RegisterClient() {
               required
             />
           </div>
+
+          {setupTokenRequired && (
+            <div className="space-y-2">
+              <Label htmlFor="setupToken">Setup token</Label>
+              <Input id="setupToken" name="setupToken" type="password" autoComplete="off" required />
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="resetEmail">Recovery email</Label>

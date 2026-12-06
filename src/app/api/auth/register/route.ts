@@ -16,6 +16,7 @@ import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { readJsonBody } from "@/lib/http/request";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { verifyTurnstileToken } from "@/lib/auth/turnstile";
+import { timingSafeEqual } from "@/lib/auth/totp";
 
 export async function POST(request: Request) {
 	const env = getEnv();
@@ -38,6 +39,13 @@ export async function POST(request: Request) {
 	if (!(await verifyTurnstileToken(env, request, (body as Record<string, unknown>).turnstileToken))) {
 		return NextResponse.json({ error: "Verification failed. Please try again." }, { status: 400 });
 	}
+	const requiredSetupToken = env.SETUP_TOKEN?.trim();
+	if (requiredSetupToken) {
+		const provided = (body as Record<string, unknown>).setupToken;
+		if (typeof provided !== "string" || !timingSafeEqual(provided.trim(), requiredSetupToken)) {
+			return NextResponse.json({ error: "Invalid setup token" }, { status: 403 });
+		}
+	}
 
 	const domainName = firstRunParsed.data.domain.toLowerCase().trim();
 	const username = firstRunParsed.data.username.toLowerCase().trim();
@@ -59,6 +67,13 @@ export async function POST(request: Request) {
 		name,
 		role: "admin",
 	});
+
+	// Two first-run requests can both pass hasAdminAccount; only one may keep the admin seat.
+	const admins = await db.select({ id: users.id }).from(users).where(eq(users.role, "admin")).limit(2);
+	if (admins.length > 1) {
+		await db.delete(users).where(eq(users.id, userId));
+		return NextResponse.json({ error: "Registration is closed after the first account is created" }, { status: 403 });
+	}
 
 	// Tracks what the attempt changed on the Cloudflare zone so a failure can undo
 	// precisely that. The DB is not a reliable source for this: the same errors that
