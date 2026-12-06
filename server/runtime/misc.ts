@@ -1,12 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 
+/** Above this many tracked keys, expired windows are swept. */
+const MAX_TRACKED_KEYS = 10_000;
+
 /** A fixed-window limiter with the `RateLimit` binding's shape. */
 export function openRateLimiter(limit: number, periodSeconds: number): RateLimit {
 	const windows = new Map<string, { count: number; resetAt: number }>();
 	return {
 		async limit({ key }: { key: string }) {
 			const now = Date.now();
+			if (windows.size > MAX_TRACKED_KEYS) {
+				for (const [trackedKey, window] of windows) {
+					if (window.resetAt <= now) windows.delete(trackedKey);
+				}
+			}
 			const current = windows.get(key);
 			if (!current || current.resetAt <= now) {
 				windows.set(key, { count: 1, resetAt: now + periodSeconds * 1000 });

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
-import { createSession, SESSION_COOKIE } from "@/lib/auth/session";
+import { createSession, hashSessionToken, SESSION_COOKIE } from "@/lib/auth/session";
 import { mfaVerifySchema } from "@/lib/validators";
 import { allowLoginAttempt } from "@/lib/auth/rate-limit";
 import { readJsonBody } from "@/lib/http/request";
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 	}
 	// Codes are six digits; the login limiter is what stops brute force.
-	if (!(await allowLoginAttempt(env, request))) {
+	if (!(await allowLoginAttempt(env, request, [`mfa:${await hashSessionToken(parsed.data.challengeToken)}`]))) {
 		return NextResponse.json({ error: "Too many attempts. Try again shortly." }, { status: 429, headers: { "Retry-After": "60" } });
 	}
 

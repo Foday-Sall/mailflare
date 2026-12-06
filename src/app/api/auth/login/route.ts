@@ -26,7 +26,7 @@ export async function POST(request: Request) {
 	if (!parsed.success) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 	}
-	if (!(await allowLoginAttempt(env, request))) {
+	if (!(await allowLoginAttempt(env, request, [`login:${parsed.data.email.trim().toLowerCase()}`]))) {
 		return NextResponse.json(
 			{ error: "Too many login attempts. Try again shortly." },
 			{ status: 429, headers: { "Retry-After": "60" } },
