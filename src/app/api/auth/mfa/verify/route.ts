@@ -9,7 +9,7 @@ import { allowLoginAttempt } from "@/lib/auth/rate-limit";
 import { readJsonBody } from "@/lib/http/request";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { recordAuthActivity } from "@/lib/auth/activity";
-import { consumeLoginChallenge, getLoginChallengeUserId } from "@/lib/auth/login-challenge";
+import { consumeLoginChallenge, getLoginChallengeUserId, recordFailedLoginChallengeAttempt } from "@/lib/auth/login-challenge";
 import { verifySecondFactor } from "@/lib/auth/mfa";
 
 /** Second step of a login: trade a challenge plus a TOTP or recovery code for a session. */
@@ -42,7 +42,11 @@ export async function POST(request: Request) {
 	}
 	const method = await verifySecondFactor(env, user, parsed.data.code);
 	if (!method) {
-		return NextResponse.json({ error: "That code did not match" }, { status: 401 });
+		const stillValid = await recordFailedLoginChallengeAttempt(env, parsed.data.challengeToken);
+		return NextResponse.json(
+			{ error: stillValid ? "That code did not match" : "Too many wrong codes. Start signing in again." },
+			{ status: 401 },
+		);
 	}
 
 	await consumeLoginChallenge(env, parsed.data.challengeToken);
