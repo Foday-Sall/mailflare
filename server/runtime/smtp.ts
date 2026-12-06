@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { SMTPServer } from "smtp-server";
 import type { SMTPServerSession } from "smtp-server";
 import { intakeIncomingMail } from "@/lib/email/intake";
+import { resolveIncomingMail } from "@/lib/email/incoming";
 import type { Mailer } from "./mailer";
 
 /**
@@ -24,6 +25,21 @@ export function startSmtpListener(
 		...(options.tls ? { key: readFileSync(options.tls.keyPath), cert: readFileSync(options.tls.certPath) } : {}),
 		size: options.maxSize,
 		banner: "Mailflare",
+		onRcptTo(address, session, callback) {
+			const from = session.envelope.mailFrom ? session.envelope.mailFrom.address : "";
+			resolveIncomingMail(env, from, address.address)
+				.then((decision) => {
+					if (decision?.action === "reject") {
+						callback(Object.assign(new Error(decision.rejectReason ?? "Message rejected by routing rule"), { responseCode: 550 }));
+						return;
+					}
+					callback();
+				})
+				.catch((error) => {
+					console.error(`SMTP recipient check failed for ${address.address}`, error);
+					callback(Object.assign(new Error("Temporary failure, try again later"), { responseCode: 451 }));
+				});
+		},
 		onData(stream, session: SMTPServerSession, callback) {
 			const chunks: Buffer[] = [];
 			stream.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -36,30 +52,28 @@ export function startSmtpListener(
 				const raw = Buffer.concat(chunks);
 				const from = session.envelope.mailFrom ? session.envelope.mailFrom.address : "";
 				const headers = parseHeaders(raw);
-				let rejectReason: string | null = null;
+				let handled = 0;
+				const failed: string[] = [];
 				for (const recipient of session.envelope.rcptTo) {
 					const result = await intakeIncomingMail(
 						env,
 						{ from, to: recipient.address, raw: toArrayBuffer(raw), headers },
 						{
-							reject: (reason) => {
-								rejectReason = reason;
-							},
 							forward: async (destination) => mailer.sendRaw(from, destination, raw),
 						},
 					).catch((error) => {
 						console.error(`SMTP intake failed for ${recipient.address}`, error);
 						return null;
 					});
-					if (!result) {
-						callback(Object.assign(new Error("Temporary failure, try again later"), { responseCode: 451 }));
-						return;
-					}
+					if (result) handled += 1;
+					else failed.push(recipient.address);
 				}
-				if (rejectReason) {
-					callback(Object.assign(new Error(rejectReason), { responseCode: 550 }));
+				// Only ask the sender to retry when nothing was stored, so a retry can't duplicate mail.
+				if (handled === 0 && failed.length > 0) {
+					callback(Object.assign(new Error("Temporary failure, try again later"), { responseCode: 451 }));
 					return;
 				}
+				if (failed.length > 0) console.error(`SMTP accepted message but intake failed for: ${failed.join(", ")}`);
 				callback();
 			});
 		},
