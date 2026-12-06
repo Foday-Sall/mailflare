@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
-import { verifyPassword } from "@/lib/auth/password";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createSession, SESSION_COOKIE } from "@/lib/auth/session";
 import { loginSchema } from "@/lib/validators";
 import { allowLoginAttempt } from "@/lib/auth/rate-limit";
@@ -12,6 +12,12 @@ import { readJsonBody } from "@/lib/http/request";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { recordAuthActivity } from "@/lib/auth/activity";
 import { createLoginChallenge } from "@/lib/auth/login-challenge";
+
+let dummyPasswordHash: string | null = null;
+/** Same bcrypt cost for unknown emails, so response time doesn't reveal which accounts exist. */
+function getDummyPasswordHash(): string {
+	return (dummyPasswordHash ??= hashPassword("mailflare-dummy-password-never-valid"));
+}
 
 export async function POST(request: Request) {
 	const env = getEnv();
@@ -37,8 +43,11 @@ export async function POST(request: Request) {
 	}
 
 	const db = getDb(env);
-	const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
-	if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+	const email = parsed.data.email.trim().toLowerCase();
+	const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+	// Unknown emails still pay for one bcrypt check, so timing does not reveal which accounts exist.
+	const passwordMatches = verifyPassword(parsed.data.password, user?.passwordHash ?? getDummyPasswordHash());
+	if (!user || !passwordMatches) {
 		return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
 	}
 	if (user.disabled) {
