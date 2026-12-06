@@ -1,6 +1,7 @@
 import { getDb } from "@/db";
 import { recordRuleMatch, resolveInboundAddress, type RoutingDecision } from "@/lib/email/routing";
 import { MAILFLARE_FORWARDED_HEADER } from "@/lib/email/account-forwarding";
+import { createForwardMarker } from "@/lib/email/forward-marker";
 
 /**
  * Resolves the routing decision for a live inbound message. Used by the Worker `email`
@@ -33,12 +34,13 @@ export async function resolveIncomingMail(
  * The destination must be a verified destination address in Cloudflare Email Routing.
  */
 export async function forwardMessage(
+	env: CloudflareEnv,
 	message: ForwardableEmailMessage,
 	destination: string,
 ): Promise<boolean> {
 	try {
 		const headers = new Headers();
-		headers.set(MAILFLARE_FORWARDED_HEADER, "1");
+		headers.set(MAILFLARE_FORWARDED_HEADER, await createForwardMarker(env, destination));
 		await message.forward(destination, headers);
 		return true;
 	} catch (error) {
