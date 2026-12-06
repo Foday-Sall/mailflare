@@ -53,6 +53,16 @@ export default function ApiKeysPage() {
 		},
 	});
 
+	const revoke = useMutation({
+		mutationFn: async (id: string) => {
+			const res = await authFetch(`/api/api-keys/${id}`, { method: "DELETE" });
+			if (!res.ok) throw new Error("Failed");
+		},
+		onSuccess: () => {
+			qc.invalidateQueries({ queryKey: ["api-keys"] });
+		},
+	});
+
 	return (
 		<div className="space-y-6">
 			<div className="flex items-center justify-between gap-4">
@@ -124,6 +134,18 @@ export default function ApiKeysPage() {
 									))}
 								</span>
 							</span>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={revoke.isPending}
+								onClick={() => {
+									if (window.confirm(`Revoke the API key "${key.name}"? Apps using it will stop working.`)) {
+										revoke.mutate(key.id);
+									}
+								}}
+							>
+								Revoke
+							</Button>
 						</div>
 					))}
 				</div>

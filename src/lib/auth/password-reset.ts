@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { passwordResetTokens, users } from "@/db/schema";
+import { apiKeys, passwordResetTokens, users } from "@/db/schema";
 import { newId } from "@/lib/ids";
 import { hashPassword } from "@/lib/auth/password";
 import { deleteUserSessions, hashSessionToken } from "@/lib/auth/session";
@@ -71,6 +71,8 @@ export async function completePasswordReset(
 	await db.update(users).set({ passwordHash: hashPassword(newPassword) }).where(eq(users.id, row.userId));
 	await db.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.id, row.id));
 	await deleteUserSessions(env, row.userId);
+	// A reset means the account may be compromised: revoke its API keys too.
+	await db.delete(apiKeys).where(eq(apiKeys.userId, row.userId));
 	await createAuditLog(env, {
 		actorUserId: row.userId,
 		targetUserId: row.userId,
