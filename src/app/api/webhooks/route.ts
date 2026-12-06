@@ -8,6 +8,7 @@ import { summariseDeliveryStats } from "./utils";
 import { requireSessionUser } from "@/lib/api/auth";
 import { newId } from "@/lib/ids";
 import { webhookSchema } from "@/lib/validators";
+import { assertPublicHttpUrl, BlockedUrlError } from "@/lib/security/outbound-url";
 import { readJsonBody } from "@/lib/http/request";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 
@@ -63,6 +64,13 @@ export async function POST(request: Request) {
 	const parsed = webhookSchema.safeParse(body);
 	if (!parsed.success) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+	}
+
+	try {
+		await assertPublicHttpUrl(env, parsed.data.url);
+	} catch (error) {
+		if (error instanceof BlockedUrlError) return NextResponse.json({ error: error.message }, { status: 400 });
+		throw error;
 	}
 
 	const secret = newId("whsec");
