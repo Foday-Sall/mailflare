@@ -50,6 +50,7 @@ export async function submitRegistration(
 						password: form.get("password"),
 						resetEmail: form.get("resetEmail"),
 						turnstileToken: form.get("turnstileToken"),
+						setupToken: form.get("setupToken"),
 					}
 				: {
 						username: form.get("username"),

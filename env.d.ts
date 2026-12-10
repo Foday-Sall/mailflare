@@ -30,4 +30,7 @@ interface CloudflareEnv {
 	CF_ACCOUNT_ID?: string;
 	/** Public origin of this install (https://mail.example.com) when it sits behind a proxy. */
 	APP_URL?: string;
+	TRUSTED_PROXY_IP_HEADER?: string;
+	FORWARD_MARKER_SECRET?: string;
+	SETUP_TOKEN?: string;
 }

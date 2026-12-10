@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { webhooks } from "@/db/schema";
 import { parseWebhookEvents } from "@/lib/email/webhooks";
 import { webhookUpdateSchema } from "@/lib/validators";
+import { assertPublicHttpUrl, BlockedUrlError } from "@/lib/security/outbound-url";
 import { loadOwnedWebhook } from "./utils";
 import type { WebhookRouteParams } from "./types";
 
@@ -36,7 +37,15 @@ export async function PATCH(request: Request, { params }: WebhookRouteParams) {
 	}
 
 	const updates: Partial<typeof webhooks.$inferInsert> = {};
-	if (parsed.data.url !== undefined) updates.url = parsed.data.url;
+	if (parsed.data.url !== undefined) {
+		try {
+			await assertPublicHttpUrl(loaded.env, parsed.data.url);
+		} catch (error) {
+			if (error instanceof BlockedUrlError) return NextResponse.json({ error: error.message }, { status: 400 });
+			throw error;
+		}
+		updates.url = parsed.data.url;
+	}
 	if (parsed.data.description !== undefined) updates.description = parsed.data.description?.trim() || null;
 	if (parsed.data.events !== undefined) updates.events = JSON.stringify(parsed.data.events);
 	if (parsed.data.enabled !== undefined) updates.enabled = parsed.data.enabled;

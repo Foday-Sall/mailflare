@@ -61,6 +61,9 @@ export function createNodeRuntime(): NodeRuntime {
 		MAILFLARE_RUNTIME: "node",
 		APP_URL: optional("APP_URL")?.replace(/\/$/, ""),
 		INBOUND_WEBHOOK_SECRET: optional("INBOUND_WEBHOOK_SECRET"),
+		TRUSTED_PROXY_IP_HEADER: optional("TRUSTED_PROXY_IP_HEADER"),
+		FORWARD_MARKER_SECRET: optional("FORWARD_MARKER_SECRET"),
+		SETUP_TOKEN: optional("SETUP_TOKEN"),
 	} as unknown as CloudflareEnv;
 
 	return {

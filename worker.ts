@@ -9,6 +9,7 @@ import { processOutboundQueue, type OutboundQueueMessage } from "./src/lib/email
 import { isInboundQueueMessage, isWebhookRetryMessage } from "./worker-utils";
 import { processWebhookRetry, type WebhookRetryMessage } from "./src/lib/email/webhooks";
 import { resolveIncomingMail, forwardMessage } from "./src/lib/email/incoming";
+import { isTrustedForwardMarker } from "./src/lib/email/forward-marker";
 import { getUserFromSession } from "./src/lib/auth/session";
 import { getSessionTokenFromRequest } from "./src/lib/realtime/utils";
 import {
@@ -50,16 +51,16 @@ export default {
 			}
 
 			if (decision?.action === "forward" && decision.forwardTo) {
-				const forwarded = await forwardMessage(message, decision.forwardTo);
+				const forwarded = await forwardMessage(env, message, decision.forwardTo);
 				// A forward rule drops the message unless it was explicitly asked to keep a copy.
 				// If the forward itself failed we still store it, so mail is never silently lost.
 				if (forwarded && !decision.keepCopy) return;
 			}
 
-			if (message.headers.get(MAILFLARE_FORWARDED_HEADER) !== "1") {
+			if (!(await isTrustedForwardMarker(env, message.headers.get(MAILFLARE_FORWARDED_HEADER), message.to))) {
 				const forwardingDestination = await getAccountForwardingDestination(env, message.to);
 				if (forwardingDestination) {
-					await forwardMessage(message, forwardingDestination);
+					await forwardMessage(env, message, forwardingDestination);
 				}
 			}
 			const rawR2Key = await storeRawToR2(env, message.from, message.to, message.raw);

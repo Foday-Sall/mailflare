@@ -1,6 +1,7 @@
 import { newId } from "@/lib/ids";
 import { getAccountForwardingDestination, MAILFLARE_FORWARDED_HEADER } from "@/lib/email/account-forwarding";
 import { resolveIncomingMail } from "@/lib/email/incoming";
+import { createForwardMarker, isTrustedForwardMarker } from "@/lib/email/forward-marker";
 import type { InboundQueueMessage } from "@/lib/email/inbound";
 import type { IntakeActions, IntakeInput, IntakeResult } from "@/lib/email/intake-types";
 
@@ -21,15 +22,16 @@ export async function intakeIncomingMail(env: CloudflareEnv, input: IntakeInput,
 
 	let forwardedTo: string | null = null;
 	if (decision?.action === "forward" && decision.forwardTo) {
-		const forwarded = await actions.forward?.(decision.forwardTo, { [MAILFLARE_FORWARDED_HEADER]: "1" });
+		const forwarded = await actions.forward?.(decision.forwardTo, { [MAILFLARE_FORWARDED_HEADER]: await createForwardMarker(env, decision.forwardTo) });
 		if (forwarded) forwardedTo = decision.forwardTo;
 		if (forwarded && !decision.keepCopy) return { action: "forward", forwardedTo };
 	}
 
-	const alreadyForwarded = input.headers[MAILFLARE_FORWARDED_HEADER.toLowerCase()] === "1" || input.headers[MAILFLARE_FORWARDED_HEADER] === "1";
+	const markerValue = input.headers[MAILFLARE_FORWARDED_HEADER.toLowerCase()] ?? input.headers[MAILFLARE_FORWARDED_HEADER];
+	const alreadyForwarded = await isTrustedForwardMarker(env, markerValue, input.to);
 	if (!alreadyForwarded) {
 		const destination = await getAccountForwardingDestination(env, input.to);
-		if (destination) await actions.forward?.(destination, { [MAILFLARE_FORWARDED_HEADER]: "1" });
+		if (destination) await actions.forward?.(destination, { [MAILFLARE_FORWARDED_HEADER]: await createForwardMarker(env, destination) });
 	}
 
 	const rawR2Key = `inbound/${Date.now()}-${newId()}.eml`;

@@ -3,13 +3,13 @@ import { eq } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
-import { createSession, SESSION_COOKIE } from "@/lib/auth/session";
+import { createSession, hashSessionToken, SESSION_COOKIE } from "@/lib/auth/session";
 import { mfaVerifySchema } from "@/lib/validators";
 import { allowLoginAttempt } from "@/lib/auth/rate-limit";
 import { readJsonBody } from "@/lib/http/request";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { recordAuthActivity } from "@/lib/auth/activity";
-import { consumeLoginChallenge, getLoginChallengeUserId } from "@/lib/auth/login-challenge";
+import { consumeLoginChallenge, getLoginChallengeUserId, recordFailedLoginChallengeAttempt } from "@/lib/auth/login-challenge";
 import { verifySecondFactor } from "@/lib/auth/mfa";
 
 /** Second step of a login: trade a challenge plus a TOTP or recovery code for a session. */
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 	}
 	// Codes are six digits; the login limiter is what stops brute force.
-	if (!(await allowLoginAttempt(env, request))) {
+	if (!(await allowLoginAttempt(env, request, [`mfa:${await hashSessionToken(parsed.data.challengeToken)}`]))) {
 		return NextResponse.json({ error: "Too many attempts. Try again shortly." }, { status: 429, headers: { "Retry-After": "60" } });
 	}
 
@@ -42,7 +42,11 @@ export async function POST(request: Request) {
 	}
 	const method = await verifySecondFactor(env, user, parsed.data.code);
 	if (!method) {
-		return NextResponse.json({ error: "That code did not match" }, { status: 401 });
+		const stillValid = await recordFailedLoginChallengeAttempt(env, parsed.data.challengeToken);
+		return NextResponse.json(
+			{ error: stillValid ? "That code did not match" : "Too many wrong codes. Start signing in again." },
+			{ status: 401 },
+		);
 	}
 
 	await consumeLoginChallenge(env, parsed.data.challengeToken);

@@ -36,14 +36,13 @@ export async function issueRecoveryCodes(env: CloudflareEnv, userId: string): Pr
 export async function consumeRecoveryCode(env: CloudflareEnv, userId: string, code: string): Promise<boolean> {
 	const db = getDb(env);
 	const codeHash = await hashSessionToken(normalizeRecoveryCode(code));
+	// Claim the code in one UPDATE so two simultaneous requests cannot both use it.
 	const [row] = await db
-		.select({ id: mfaRecoveryCodes.id })
-		.from(mfaRecoveryCodes)
+		.update(mfaRecoveryCodes)
+		.set({ usedAt: new Date() })
 		.where(and(eq(mfaRecoveryCodes.userId, userId), eq(mfaRecoveryCodes.codeHash, codeHash), isNull(mfaRecoveryCodes.usedAt)))
-		.limit(1);
-	if (!row) return false;
-	await db.update(mfaRecoveryCodes).set({ usedAt: new Date() }).where(eq(mfaRecoveryCodes.id, row.id));
-	return true;
+		.returning({ id: mfaRecoveryCodes.id });
+	return !!row;
 }
 
 export async function countUnusedRecoveryCodes(env: CloudflareEnv, userId: string): Promise<number> {

@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 	if (!parsed.success) {
 		return NextResponse.json({ error: "Enter the email address you sign in with" }, { status: 400 });
 	}
-	if (!(await allowLoginAttempt(env, request))) {
+	if (!(await allowLoginAttempt(env, request, [`reset:${parsed.data.email.trim().toLowerCase()}`]))) {
 		return NextResponse.json({ error: "Too many attempts. Try again shortly." }, { status: 429, headers: { "Retry-After": "60" } });
 	}
 	if (!(await verifyTurnstileToken(env, request, (body as Record<string, unknown>).turnstileToken))) {

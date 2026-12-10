@@ -523,6 +523,7 @@ export const loginChallenges = sqliteTable("login_challenges", {
 		.references(() => users.id, { onDelete: "cascade" }),
 	tokenHash: text("token_hash").notNull().unique(),
 	expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+	attempts: integer("attempts").notNull().default(0),
 	createdAt: integer("created_at", { mode: "timestamp" })
 		.notNull()
 		.$defaultFn(() => new Date()),

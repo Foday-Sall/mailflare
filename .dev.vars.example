@@ -9,3 +9,9 @@ CF_TOKEN=your_api_token_with_zone_email_permissions
 # Legacy Global API Key alternative. Use this only instead of CF_TOKEN.
 # CF_EMAIL=you@example.com
 # CF_API_KEY=your_global_api_key
+# Self-hosted only: header your reverse proxy sets with the real client IP (rate limiting uses it).
+# TRUSTED_PROXY_IP_HEADER=x-forwarded-for
+# Self-hosted only: secret that signs forwarding markers. Use a long random value.
+# FORWARD_MARKER_SECRET=
+# Self-hosted only: token required for first-run setup. Use a long random value.
+# SETUP_TOKEN=
